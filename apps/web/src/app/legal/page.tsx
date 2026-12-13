@@ -40,7 +40,7 @@ export default function LegalPage({ path }: { path: string }) {
         <h2>Immediate danger</h2><p>If someone is in immediate danger, contact local emergency services. Do not use Stranger se Vc and Chat as an emergency-response service.</p>
       </>}
       {id === 'grievance' && <>
-        <p>Use this page to submit a complaint about Stranger se Vc and Chat, its content, or its handling of a report. Include the date, relevant device/browser details, and enough context for us to investigate. Avoid sending passwords, payment credentials, or unnecessary sensitive information.</p>
+        <p>Use this page to submit a complaint about Stranger se Vc and Chat, its content, or its handling of a report. Include the date, relevant device/browser details, and enough context for us to investigate. Avoid sending passwords, access credentials, or unnecessary sensitive information.</p>
         <section className={`grievance-contact ${officerName && officerEmail ? '' : 'needs-configuration'}`}><h2>Grievance Officer</h2>
           {officerName && <p><b>Name:</b> {officerName}</p>}{officerEmail && <p><b>Email:</b> <a href={`mailto:${officerEmail}`}>{officerEmail}</a></p>}{officerAddress && <p><b>Postal address:</b> {officerAddress}</p>}
           {(!officerName || !officerEmail) && <p><b>Contact details are not configured.</b> The operator must set VITE_GRIEVANCE_OFFICER_NAME and VITE_GRIEVANCE_OFFICER_EMAIL before publishing this page.</p>}

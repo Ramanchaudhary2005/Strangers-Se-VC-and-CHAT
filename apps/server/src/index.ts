@@ -1,3 +1,4 @@
+import 'dotenv/config'
 import crypto from 'node:crypto'
 import http from 'node:http'
 import path from 'node:path'
@@ -8,46 +9,58 @@ import { createAdapter } from '@socket.io/redis-adapter'
 import { GameEngine } from '@strangerly/shared'
 import { MatchmakingService } from './MatchmakingService.js'
 import { SafetyStore, type ReportReason } from './SafetyStore.js'
+import { getIceServers } from './TurnCredentials.js'
 
-const port = Number(process.env.PORT || 3001)
-const secret = process.env.DEVICE_TOKEN_SECRET || 'dev-only-change-this-secret-before-deploying'
-const turnSecret = process.env.TURN_SECRET
-if (process.env.NODE_ENV === 'production' && !process.env.DEVICE_TOKEN_SECRET) throw new Error('DEVICE_TOKEN_SECRET must be set in production')
+const port = Number(process.env.PORT) || 4000
+const secret = process.env.JWT_SECRET || 'dev-only-change-this-secret-before-deploying'
+if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) throw new Error('JWT_SECRET must be set in production')
 if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_URL) throw new Error('DATABASE_URL must be set in production')
 if (process.env.NODE_ENV === 'production' && !process.env.REDIS_URL) throw new Error('REDIS_URL must be set in production')
-if (process.env.NODE_ENV === 'production' && !turnSecret) throw new Error('TURN_SECRET must be set in production')
-if (process.env.NODE_ENV === 'production' && !process.env.TURN_URLS) throw new Error('TURN_URLS must be set in production')
 if (process.env.NODE_ENV === 'production' && !process.env.FRONTEND_URL) throw new Error('FRONTEND_URL must be set in production')
 const tokenLifetime = 60 * 60 * 24 * 365
 const cookieName = 'strangerly_device'
-const cookieOptions = `Path=/; HttpOnly; SameSite=Lax; Max-Age=${tokenLifetime}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`
+const cookieOptions = `Path=/; HttpOnly; SameSite=${process.env.NODE_ENV === 'production' ? 'None; Secure' : 'Lax'}; Max-Age=${tokenLifetime}`
 const redisUrl = process.env.REDIS_URL || 'redis://127.0.0.1:6379'
-const redis = new Redis(redisUrl, { maxRetriesPerRequest: 1, retryStrategy: (attempt: number) => Math.min(attempt * 500, 5000) })
+const redisOptions = {
+  maxRetriesPerRequest: null,
+  retryStrategy: (attempt: number) => Math.min(attempt * 500, 5000),
+  reconnectOnError: (error: Error) => error.message.includes('READONLY'),
+}
+const redis = new Redis(redisUrl, redisOptions)
 redis.on('error', (error: Error) => console.warn('Redis connection issue:', error.message))
 
 const app = express()
 const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '')
+const allowVercelPreviews = process.env.ALLOW_VERCEL_PREVIEWS === 'true'
+function isAllowedOrigin(origin: string) {
+  if (origin === frontendUrl) return true
+  if (!allowVercelPreviews) return false
+  try {
+    const parsed = new URL(origin)
+    return parsed.protocol === 'https:' && parsed.origin === origin && parsed.hostname.endsWith('.vercel.app')
+  } catch { return false }
+}
 app.use((req, res, next) => {
   const origin = req.header('Origin')
-  if (origin && origin !== frontendUrl) return res.status(403).send('Origin not allowed')
-  if (origin === frontendUrl) {
-    res.setHeader('Access-Control-Allow-Origin', frontendUrl)
+  if (origin && !isAllowedOrigin(origin)) return res.status(403).send('Origin not allowed')
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Access-Control-Allow-Credentials', 'true')
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
     res.vary('Origin')
   }
-  if (req.method === 'OPTIONS') return res.sendStatus(origin === frontendUrl ? 204 : 403)
+  if (req.method === 'OPTIONS') return res.sendStatus(origin && isAllowedOrigin(origin) ? 204 : 403)
   next()
 })
 app.use(express.json({ limit: '24kb' }))
 const httpServer = http.createServer(app)
 const io = new Server(httpServer, {
-  cors: { origin: frontendUrl, credentials: true, methods: ['GET', 'POST'] },
-  allowRequest: (request, callback) => callback(null, request.headers.origin === frontendUrl),
+  cors: { origin: (origin, callback) => callback(null, Boolean(origin && isAllowedOrigin(origin))), credentials: true, methods: ['GET', 'POST'] },
+  allowRequest: (request, callback) => callback(null, Boolean(request.headers.origin && isAllowedOrigin(request.headers.origin))),
   maxHttpBufferSize: 128_000,
 })
-const adapterPub = new Redis(redisUrl)
+const adapterPub = new Redis(redisUrl, redisOptions)
 const adapterSub = adapterPub.duplicate()
 const presenceKey = 'strangerly:presence'
 const localOnline = new Set<string>()
@@ -90,26 +103,20 @@ function issueDeviceToken() {
   const now = Math.floor(Date.now() / 1000)
   return sign({ sub: crypto.randomUUID(), iat: now, exp: now + tokenLifetime })
 }
-function spaceTurnCredentials(deviceId: string) {
-  const configured = process.env.TURN_URLS || ''
-  if (!configured) return { urls: [] as string[], username: '', credential: '', expiresAt: 0 }
-  const expiry = Math.floor(Date.now() / 1000) + 30 * 60
-  const username = `${expiry}:${deviceId}`
-  const credential = crypto.createHmac('sha1', process.env.TURN_SECRET || 'development-turn-secret').update(username).digest('base64')
-  return { urls: configured.split(',').map((url) => url.trim()).filter(Boolean), username, credential, expiresAt: expiry }
-}
+const bearerToken = (header: string | undefined) => header?.startsWith('Bearer ') ? header.slice(7) : undefined
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }))
 app.get('/api/identity', (req, res) => {
-  const current = verify(readCookie(req.headers.cookie))
-  const token = current ? readCookie(req.headers.cookie)! : issueDeviceToken()
-  if (!current) res.setHeader('Set-Cookie', `${cookieName}=${token}; ${cookieOptions}`)
+  const bearer = bearerToken(req.headers.authorization)
+  const cookie = readCookie(req.headers.cookie)
+  const current = verify(bearer) || verify(cookie)
+  const token = current ? (verify(bearer) ? bearer! : cookie!) : issueDeviceToken()
+  if (!current || !readCookie(req.headers.cookie)) res.setHeader('Set-Cookie', `${cookieName}=${token}; ${cookieOptions}`)
   res.setHeader('Cache-Control', 'no-store')
   res.json({ deviceToken: token, expiresIn: tokenLifetime })
 })
 app.post('/api/space/create', async (req, res) => {
-  const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : undefined
-  const payload = verify(bearer) || verify(readCookie(req.headers.cookie))
+  const payload = verify(bearerToken(req.headers.authorization)) || verify(readCookie(req.headers.cookie))
   if (!payload || payload.scope) return res.status(401).json({ message: 'A valid device identity is required.' })
   const roomId = await redis.get(`strangerly:match:active:${payload.sub}`)
   if (!roomId) return res.status(409).json({ message: 'Start a call before opening Stranger se Vc and Chat Space.' })
@@ -146,8 +153,9 @@ io.use((socket, next) => {
     return
   }
   const cookieToken = readCookie(socket.request.headers.cookie)
-  const fallback = typeof socket.handshake.auth.deviceToken === 'string' ? socket.handshake.auth.deviceToken : undefined
-  const payload = verify(cookieToken) || verify(fallback)
+  const authToken = typeof socket.handshake.auth.token === 'string' ? socket.handshake.auth.token : undefined
+  const legacyAuthToken = typeof socket.handshake.auth.deviceToken === 'string' ? socket.handshake.auth.deviceToken : undefined
+  const payload = verify(authToken) || verify(legacyAuthToken) || verify(cookieToken)
   if (!payload || payload.scope) return next(new Error('A valid anonymous device token is required'))
   socket.data.deviceId = payload.sub
   if (!verify(cookieToken)) {
@@ -186,7 +194,7 @@ io.on('connection', async (socket) => {
     const active = await redis.hgetall(`strangerly:match:room:${roomId}`)
     const participants = [active.a, active.b].filter(Boolean).map((value) => JSON.parse(value) as { deviceId: string })
     const partnerId = participants.find((participant) => participant.deviceId !== ownerId)?.deviceId
-    const credentials = spaceTurnCredentials(ownerId)
+    const credentials = await getIceServers()
     socket.emit('space:ready', { roomId, ownerId, partnerId, turnCredentials: credentials })
     if (partnerId) socket.emit('space:peer-ready', { ownerId, turnCredentials: credentials })
     io.to(`device:${ownerId}`).emit('space:joined', { roomId })
@@ -435,6 +443,6 @@ for (const pair of await safety.allBlockedPairs()) {
 }
 io.adapter(createAdapter(adapterPub, adapterSub))
 matchmaking.start()
-httpServer.listen(port, () => console.log(`Stranger se Vc and Chat server listening on :${port}`))
+httpServer.listen(port, '0.0.0.0', () => console.log(`Stranger se Vc and Chat server listening on :${port}`))
 
 process.on('SIGINT', () => { matchmaking.stop(); io.close(); void redis.quit(); void adapterPub.quit(); void adapterSub.quit(); void safety.close() })

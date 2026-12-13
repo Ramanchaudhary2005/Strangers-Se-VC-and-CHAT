@@ -8,15 +8,21 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.prisma.json",
     "typecheck:shared": "tsc --noEmit -p ../../packages/shared/tsconfig.json",
     "build": "tsc -b",
+    "postinstall": "prisma generate --schema prisma/schema.prisma",
+    "db:generate": "prisma generate --schema prisma/schema.prisma",
+    "db:migrate": "prisma migrate deploy --schema prisma/schema.prisma",
     "start": "node dist/index.js",
     "start:prod": "prisma migrate deploy --schema prisma/schema.prisma && node dist/index.js"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "@prisma/adapter-neon": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "@socket.io/redis-adapter": "latest",
     "@strangerly/shared": "file:../../packages/shared",
+    "dotenv": "^16.6.1",
     "express": "latest",
     "ioredis": "latest",
-    "pg": "^8.23.1",
     "prisma": "^7.10.1",
     "socket.io": "latest",
     "strangerly-space": "file:../.."
@@ -24,7 +30,6 @@
   "devDependencies": {
     "@types/express": "latest",
     "@types/node": "latest",
-    "@types/pg": "^8.23.1",
     "tsx": "latest",
     "typescript": "latest"
   },

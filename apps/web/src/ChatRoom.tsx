@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, AudioLines, Camera, CameraOff, CircleHelp, Gamepad2, Heart, LockKeyhole, MessageCircle, Mic, MicOff, MonitorUp, MoreHorizontal, PhoneOff, RefreshCw, Send, ShieldAlert, ShieldCheck, Sparkles, Video, Volume2, X } from 'lucide-react'
+import { ArrowLeft, AudioLines, Camera, CameraOff, CircleHelp, Gamepad2, Heart, LockKeyhole, MessageCircle, Mic, MicOff, MonitorUp, MoreHorizontal, PhoneOff, RefreshCw, Send, ShieldAlert, ShieldCheck, Sparkles, Video, Volume2, X, Zap } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { usePreferences, ChatMode } from './store'
 import { useSocket } from './socket'
@@ -42,6 +42,7 @@ export default function ChatRoom({ navigate, initialMatch, onMatch }: Props) {
   const remoteAudio = useRef<HTMLAudioElement>(null)
   const spaceShareVideo = useRef<HTMLVideoElement>(null)
   const spaceShareAudio = useRef<HTMLAudioElement>(null)
+  const buzzInterval = useRef<number | null>(null)
   const call = useWebRTC(socket, match, mode)
   const spaceBridge = useSpaceBridge(socket, match, call.remoteStream)
   const spacePartnerStream = useSpacePartner(socket, match)
@@ -53,6 +54,8 @@ export default function ChatRoom({ navigate, initialMatch, onMatch }: Props) {
     if (call.connectionState === 'failed' || call.connectionState === 'disconnected') return 'Reconnecting'
     return 'Connecting'
   }, [connected, call.connectionState])
+
+  useEffect(() => () => { if (buzzInterval.current !== null) window.clearInterval(buzzInterval.current) }, [])
 
   useEffect(() => {
     if (!socket) return
@@ -100,6 +103,16 @@ export default function ChatRoom({ navigate, initialMatch, onMatch }: Props) {
       call.cleanUp()
       setMatch(null); onMatch(null); setSearching(true)
     })
+  }
+  function startBuzz() {
+    if (buzzInterval.current !== null) return
+    call.sendBuzz('start')
+    buzzInterval.current = window.setInterval(() => call.sendBuzz('start'), 1000)
+  }
+  function stopBuzz() {
+    if (buzzInterval.current !== null) window.clearInterval(buzzInterval.current)
+    buzzInterval.current = null
+    call.sendBuzz('end')
   }
   function endCall() {
     call.cleanUp()
@@ -150,7 +163,7 @@ export default function ChatRoom({ navigate, initialMatch, onMatch }: Props) {
     <main className="call-layout">
       <section className="call-main">
         <div className="mode-tabs" role="group" aria-label="Switch call mode">{modeItems.map(({ id, label, Icon }) => <button key={id} className={call.activeMode === id ? 'active' : ''} onClick={() => selectMode(id)}><Icon size={14} />{label}</button>)}<span className="mode-tabs-tip">Switch modes anytime</span></div>
-        <div className={`call-stage ${call.activeMode === 'text' ? 'text-stage' : ''}`}>
+        <div className={`call-stage ${call.activeMode === 'text' ? 'text-stage' : ''} ${call.buzzing ? 'buzzing' : ''}`}>
           {call.activeMode === 'video' && call.remoteStream?.getVideoTracks().length ? <><video ref={remoteVideo} autoPlay playsInline muted className={`remote-video ${revealed ? '' : 'blur-2xl'}`} />{!revealed && <div className="reveal-overlay"><div className="reveal-lock"><LockKeyhole size={17} /></div><p>A new face, when youâ€™re ready.</p><button onClick={() => setRevealed(true)}>Tap to reveal <span>â†—</span></button><small>Take your time. Youâ€™re in control.</small></div>}</> : <div className="partner-placeholder"><div className={`partner-orb ${call.connectionState === 'connected' ? 'has-connected' : ''}`}><span className="partner-orb-inner">{call.activeMode === 'text' ? <MessageCircle size={30} /> : call.activeMode === 'voice' ? <AudioLines size={31} /> : <Video size={29} />}</span><span className="partner-orbit orbit-one" /><span className="partner-orbit orbit-two" /></div><p>{call.activeMode === 'text' ? 'Your conversation starts here' : call.connectionState === 'connected' ? 'Theyâ€™re here with you' : 'Making a connectionâ€¦'}</p><small>{call.activeMode === 'text' ? 'Say hello in the chat' : 'Your new friend is joining'}</small></div>}
           <audio ref={remoteAudio} autoPlay playsInline className="visually-hidden" />
           {spacePartnerStream && <><video ref={spaceShareVideo} autoPlay playsInline muted className="space-partner-screen" /><audio ref={spaceShareAudio} autoPlay playsInline className="visually-hidden" /></>}
@@ -162,6 +175,7 @@ export default function ChatRoom({ navigate, initialMatch, onMatch }: Props) {
         </div>
         <div className="call-control-row">
           <button className="call-control space-toolbar-button" onClick={() => { setSpaceOpen(true); if (!spaceCode) void createSpaceCode() }} aria-label="Open Stranger se Vc and Chat Space"><MonitorUp size={18} /><small>Space</small></button>
+          <button className="call-control buzz-button" onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); startBuzz() }} onPointerUp={stopBuzz} onPointerCancel={stopBuzz} onLostPointerCapture={stopBuzz} onContextMenu={(event) => event.preventDefault()} aria-label="Press and hold to Buzz"><Zap size={18} /><small>Hold to Buzz</small></button>
           {call.activeMode !== 'text' && <><button className={`call-control ${call.muted ? 'control-disabled' : ''}`} onClick={call.toggleMute} aria-label={call.muted ? 'Unmute microphone' : 'Mute microphone'}>{call.muted ? <MicOff size={18} /> : <Mic size={18} />}<small>{call.muted ? 'Unmute' : 'Mute'}</small></button>{call.activeMode === 'video' && <><button className={`call-control ${!call.cameraOn ? 'control-disabled' : ''}`} onClick={call.toggleCamera} aria-label={call.cameraOn ? 'Turn camera off' : 'Turn camera on'}>{call.cameraOn ? <Camera size={18} /> : <CameraOff size={18} />}<small>Camera</small></button><button className="call-control" onClick={() => void call.flipCamera()} aria-label="Flip camera"><RefreshCw size={18} /><small>Flip</small></button></>}</>}
           <button className="next-button" onClick={nextPerson}><RefreshCw size={16} /> Next</button>
           <button className="end-button" onClick={endCall}><PhoneOff size={17} /><span>End</span></button>

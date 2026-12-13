@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import type { Redis } from 'ioredis'
 import type { Server, Socket } from 'socket.io'
+import { getIceServers } from './TurnCredentials.js'
 
 export type Mode = 'video' | 'voice' | 'text'
 export type Gender = 'all' | 'women' | 'men'
@@ -141,7 +142,7 @@ export class MatchmakingService {
     return {
       roomId,
       partnerMeta: { sharedInterests, approximateDistance: formatApproxDistanceKm(distance), isInitiator: self.enqueuedAt < partner.enqueuedAt || (self.enqueuedAt === partner.enqueuedAt && self.deviceId < partner.deviceId) },
-      turnCredentials: this.turnCredentials(self.deviceId),
+      turnCredentials: await getIceServers(),
     }
   }
 
@@ -268,19 +269,12 @@ export class MatchmakingService {
       7, queueKey(a.mode), metaKey(a.mode), queueKey(b.mode), metaKey(b.mode), activeKey(a.deviceId), activeKey(b.deviceId), roomKey(roomId), roomId, JSON.stringify(storedA), JSON.stringify(storedB), a.deviceId, b.deviceId, String(quality),
     )
     if (reserved !== 1) return
-    const aPayload = { roomId, partnerMeta: { sharedInterests, approximateDistance: formatApproxDistanceKm(distance), isInitiator: aInitiates }, turnCredentials: this.turnCredentials(a.deviceId) }
-    const bPayload = { roomId, partnerMeta: { sharedInterests, approximateDistance: formatApproxDistanceKm(distance), isInitiator: !aInitiates }, turnCredentials: this.turnCredentials(b.deviceId) }
+    const turnCredentials = await getIceServers()
+    const aPayload = { roomId, partnerMeta: { sharedInterests, approximateDistance: formatApproxDistanceKm(distance), isInitiator: aInitiates }, turnCredentials }
+    const bPayload = { roomId, partnerMeta: { sharedInterests, approximateDistance: formatApproxDistanceKm(distance), isInitiator: !aInitiates }, turnCredentials }
     await Promise.all([this.io.in(a.socketId).socketsJoin(roomId), this.io.in(b.socketId).socketsJoin(roomId)])
     this.io.to(a.socketId).emit('match:found', aPayload)
     this.io.to(b.socketId).emit('match:found', bPayload)
-  }
-
-  private turnCredentials(deviceId: string) {
-    const secret = process.env.TURN_SECRET || 'development-turn-secret'
-    const expiry = Math.floor(Date.now() / 1000) + 30 * 60
-    const username = `${expiry}:${deviceId}`
-    const credential = crypto.createHmac('sha1', secret).update(username).digest('base64')
-    return { urls: (process.env.TURN_URLS || '').split(',').map((url) => url.trim()).filter(Boolean), username, credential, expiresAt: expiry }
   }
 
   private normalizeLocation(value: unknown): RoundedLocation | null {

@@ -15,9 +15,7 @@ export function useSpacePartner(socket: Socket | null, match: MatchPayload | nul
       if (peerRef.current && ownerRef.current === ownerId) return peerRef.current
       close()
       ownerRef.current = ownerId
-      const iceServers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }]
-      if (credentials?.urls.length) iceServers.push({ urls: credentials.urls, username: credentials.username, credential: credentials.credential })
-      const peer = new RTCPeerConnection({ iceServers })
+      const peer = new RTCPeerConnection({ iceServers: credentials?.length ? credentials : match.turnCredentials })
       peerRef.current = peer
       peer.onicecandidate = (event) => { if (event.candidate) socket.emit('space:peer-signal', { ownerId, candidate: event.candidate.toJSON() }) }
       peer.ontrack = (event) => setStream(event.streams[0] ?? new MediaStream([event.track]))

@@ -5,11 +5,7 @@ import { ChatMessage, MatchPayload } from './callTypes'
 import { ChatMode } from './store'
 import { capVideoSenderBitrate } from './rtc'
 
-function makePeer(match: MatchPayload) {
-  const iceServers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }]
-  if (match.turnCredentials.urls.length) iceServers.push({ urls: match.turnCredentials.urls, username: match.turnCredentials.username, credential: match.turnCredentials.credential })
-  return new RTCPeerConnection({ iceServers })
-}
+function makePeer(match: MatchPayload) { return new RTCPeerConnection({ iceServers: match.turnCredentials }) }
 
 export function useWebRTC(socket: Socket | null, match: MatchPayload | null, initialMode: ChatMode) {
   const peerRef = useRef<RTCPeerConnection | null>(null)
@@ -26,6 +22,8 @@ export function useWebRTC(socket: Socket | null, match: MatchPayload | null, ini
   const localCandidates = useRef<RTCIceCandidateInit[]>([])
   const localSignalReady = useRef(false)
   const gameListeners = useRef(new Set<(message: GameEnvelope) => void>())
+  const lastBuzzAt = useRef(0)
+  const buzzTimer = useRef<number | null>(null)
   const [localStream, setLocalStream] = useState<MediaStream | null>(null)
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -36,6 +34,7 @@ export function useWebRTC(socket: Socket | null, match: MatchPayload | null, ini
   const [muted, setMuted] = useState(false)
   const [cameraOn, setCameraOn] = useState(true)
   const [activeMode, setActiveMode] = useState(initialMode)
+  const [buzzing, setBuzzing] = useState(false)
 
   const cleanUp = useCallback(() => {
     channelRef.current?.close()
@@ -48,6 +47,9 @@ export function useWebRTC(socket: Socket | null, match: MatchPayload | null, ini
     pendingCandidates.current = []
     localCandidates.current = []
     localSignalReady.current = false
+    if (buzzTimer.current !== null) window.clearTimeout(buzzTimer.current)
+    buzzTimer.current = null
+    setBuzzing(false)
     setLocalStream(null); setRemoteStream(null); setMessages([]); setTyping(false); setDataReady(false); setConnectionState('new')
     setMuted(false); setCameraOn(true); setMediaMessage('')
   }, [])
@@ -66,6 +68,16 @@ export function useWebRTC(socket: Socket | null, match: MatchPayload | null, ini
           gameListeners.current.forEach((listener) => listener(envelope))
         }
         if (message.type === 'typing') { setTyping(true); window.setTimeout(() => setTyping(false), 1400) }
+        if (message.type === 'buzz' && (message.phase === 'start' || message.phase === 'end')) {
+          if (message.phase === 'end') setBuzzing(false)
+          else if (Date.now() - lastBuzzAt.current >= 900) {
+            lastBuzzAt.current = Date.now()
+            if ('vibrate' in navigator) navigator.vibrate([120, 60, 120])
+            setBuzzing(true)
+            if (buzzTimer.current !== null) window.clearTimeout(buzzTimer.current)
+            buzzTimer.current = window.setTimeout(() => setBuzzing(false), 450)
+          }
+        }
         if (message.type === 'text' && typeof message.text === 'string') setMessages((items) => [...items, { id: crypto.randomUUID(), kind: 'text', from: 'them', text: message.text!, at: Date.now() }])
         if (message.type === 'game' && typeof message.game === 'string') setMessages((items) => [...items, { id: crypto.randomUUID(), kind: 'game', from: 'them', text: message.game!, at: Date.now() }])
       } catch { /* Ignore malformed data channel messages. */ }
@@ -295,6 +307,12 @@ export function useWebRTC(socket: Socket | null, match: MatchPayload | null, ini
     setMessages((items) => [...items, { id: crypto.randomUUID(), kind, from: 'me', text: trimmed, at: Date.now() }])
   }, [])
   const sendTyping = useCallback(() => { if (channelRef.current?.readyState === 'open') channelRef.current.send(JSON.stringify({ type: 'typing' })) }, [])
+  const sendBuzz = useCallback((phase: 'start' | 'end') => {
+    const channel = channelRef.current
+    if (!channel || channel.readyState !== 'open') return false
+    channel.send(JSON.stringify({ type: 'buzz', phase }))
+    return true
+  }, [])
   const sendGameEvent = useCallback((message: GameEnvelope) => {
     if (activeMode === 'text' || channelRef.current?.readyState !== 'open') socket?.emit('game:message', message)
     else channelRef.current.send(JSON.stringify({ type: 'game-protocol', envelope: message }))
@@ -304,5 +322,5 @@ export function useWebRTC(socket: Socket | null, match: MatchPayload | null, ini
     return () => { gameListeners.current.delete(listener) }
   }, [])
 
-  return { localStream, remoteStream, messages, typing, dataReady, mediaMessage, connectionState, muted, cameraOn, activeMode, switchMode, flipCamera, toggleMute, toggleCamera, sendMessage, sendTyping, sendGameEvent, subscribeGameMessages, cleanUp }
+  return { localStream, remoteStream, messages, typing, dataReady, mediaMessage, connectionState, muted, cameraOn, activeMode, buzzing, switchMode, flipCamera, toggleMute, toggleCamera, sendMessage, sendTyping, sendBuzz, sendGameEvent, subscribeGameMessages, cleanUp }
 }

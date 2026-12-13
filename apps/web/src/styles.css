@@ -23,3 +23,4 @@
 @media(max-width:400px){.call-control-row{gap:4px}.call-control{width:35px}.call-control small{font-size:8px}.next-button,.end-button{padding:0 9px;gap:5px}}
 
 .brand-name{font-size:clamp(12px,1.5vw,18px);letter-spacing:-.5px;white-space:nowrap}.space-brand .brand-name{font-size:clamp(12px,1.5vw,18px)}
+.call-stage.buzzing{animation:buzz-shake .42s ease-in-out}@keyframes buzz-shake{0%,100%{transform:translateX(0)}18%{transform:translateX(-5px)}36%{transform:translateX(5px)}54%{transform:translateX(-4px)}72%{transform:translateX(4px)}}.buzz-button{touch-action:none;color:#a87330;background:#fff8e9;border-color:#f1ddb4}.buzz-button:active{background:#f9e8bf;transform:scale(.96)}@media(prefers-reduced-motion:reduce){.call-stage.buzzing{animation:none}}

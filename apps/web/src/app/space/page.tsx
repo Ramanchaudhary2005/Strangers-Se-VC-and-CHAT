@@ -70,16 +70,14 @@ export default function SpacePage() {
     socket.on('connect', () => { setStatus('connecting'); setMessage('Linking this screen to your call...') })
     socket.on('connect_error', (error) => { setStatus('error'); setMessage(error.message || 'That code is invalid or expired.') })
     socket.on('space:ready', () => { setStatus('ready'); setMessage('Choose how you want to use this screen.') })
-    socket.on('space:ready', ({ turnCredentials }: { turnCredentials?: { urls?: string[]; username?: string; credential?: string } }) => {
-      if (turnCredentials?.urls?.length) peer.setConfiguration({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: turnCredentials.urls, username: turnCredentials.username, credential: turnCredentials.credential }] })
+    socket.on('space:ready', ({ turnCredentials }: { turnCredentials?: RTCIceServer[] }) => {
+      if (turnCredentials?.length) peer.setConfiguration({ iceServers: turnCredentials })
     })
     socket.on('space:ended', () => { serverEnded.current = true; stopShare(); setStatus('ended'); setMessage('The call ended. This Space has been disconnected.'); peer.close() })
     socket.on('space:signal', (signal: Signal) => { void handleSignal(peer, socket, signal) })
-    socket.on('space:peer-ready', ({ ownerId, turnCredentials }: { ownerId: string; turnCredentials?: { urls?: string[]; username?: string; credential?: string } }) => {
+    socket.on('space:peer-ready', ({ ownerId, turnCredentials }: { ownerId: string; turnCredentials?: RTCIceServer[] }) => {
       partnerOwnerRef.current = ownerId
-      const iceServers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }]
-      if (turnCredentials?.urls?.length) iceServers.push({ urls: turnCredentials.urls, username: turnCredentials.username, credential: turnCredentials.credential })
-      const partner = new RTCPeerConnection({ iceServers })
+      const partner = new RTCPeerConnection({ iceServers: turnCredentials?.length ? turnCredentials : [{ urls: 'stun:stun.l.google.com:19302' }] })
       partnerPeerRef.current?.close()
       partnerPeerRef.current = partner
       partner.onicecandidate = (event) => { if (event.candidate) socket.emit('space:peer-signal', { ownerId, candidate: event.candidate.toJSON() }) }

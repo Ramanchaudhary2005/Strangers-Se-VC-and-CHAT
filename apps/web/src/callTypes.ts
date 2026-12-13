@@ -1,4 +1,4 @@
-export type TurnCredentials = { urls: string[]; username: string; credential: string; expiresAt: number }
+export type TurnCredentials = RTCIceServer[]
 export type MatchPayload = {
   roomId: string
   partnerMeta: { sharedInterests: string[]; approximateDistance: string | null; isInitiator: boolean }

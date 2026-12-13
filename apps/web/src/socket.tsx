@@ -13,7 +13,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     let alive = true
     const bind = (deviceToken: string) => {
       if (!alive) return
-      activeSocket = io(apiOrigin(), { auth: { deviceToken }, withCredentials: true, reconnection: true })
+      activeSocket = io(apiOrigin(), { auth: { token: deviceToken }, withCredentials: true, reconnection: true })
       setSocket(activeSocket)
       activeSocket.on('connect', () => setConnected(true))
       activeSocket.on('disconnect', () => setConnected(false))

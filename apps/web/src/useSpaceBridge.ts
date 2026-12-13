@@ -19,9 +19,7 @@ export function useSpaceBridge(socket: Socket | null, match: MatchPayload | null
     if (!socket || !match) return
     const ensurePeer = () => {
       if (peerRef.current) return peerRef.current
-      const iceServers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }]
-      if (match.turnCredentials.urls.length) iceServers.push({ urls: match.turnCredentials.urls, username: match.turnCredentials.username, credential: match.turnCredentials.credential })
-      const peer = new RTCPeerConnection({ iceServers })
+      const peer = new RTCPeerConnection({ iceServers: match.turnCredentials })
       peerRef.current = peer
       peer.onicecandidate = (event) => { if (event.candidate) socket.emit('space:signal', { candidate: event.candidate.toJSON() }) }
       peer.onconnectionstatechange = () => setConnected(peer.connectionState === 'connected')
