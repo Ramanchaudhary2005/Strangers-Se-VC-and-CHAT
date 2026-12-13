@@ -1,0 +1,50 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model BlockedPeer {
+  blockerId String   @map("blockerId")
+  blockedId String   @map("blockedId")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([blockerId, blockedId])
+  @@map("BlockedPeer")
+}
+
+model Report {
+  id         BigInt   @id @default(autoincrement())
+  reporterId String
+  targetId   String
+  reason     String
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([targetId, createdAt], map: "Report_target_created_idx")
+  @@map("Report")
+}
+
+model DeviceBan {
+  deviceId   String   @id
+  subnetHash String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  reason     String
+
+  @@index([subnetHash], map: "DeviceBan_subnet_idx")
+  @@map("DeviceBan")
+}
+
+model Friendship {
+  id        BigInt   @id @default(autoincrement())
+  aId       String
+  bId       String
+  aAlias    String
+  bAlias    String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([aId, bId])
+  @@map("Friendship")
+}
+

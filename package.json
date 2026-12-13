@@ -1,0 +1,14 @@
+{
+  "name": "strangerly-space",
+  "private": true,
+  "scripts": {
+    "dev": "docker compose up -d postgres redis && npm --prefix apps/web run dev",
+    "dev:infra": "docker compose up -d postgres redis",
+    "dev:app": "npm --prefix apps/web run dev",
+    "typecheck": "npm --prefix packages/shared run typecheck && npm --prefix apps/server run typecheck && npm --prefix apps/web run typecheck",
+    "build:shared": "npm --prefix packages/shared run build",
+    "build:server": "npm --prefix apps/server run build",
+    "build:web": "npm --prefix apps/web run build",
+    "build": "npm run build:shared && npm run build:server && npm run build:web"
+  }
+}

@@ -1,0 +1,4 @@
+api.yourdomain.in {
+	encode zstd gzip
+	reverse_proxy server:4000
+}

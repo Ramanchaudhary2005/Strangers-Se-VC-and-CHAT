@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "framework": null,
+  "installCommand": "npm --prefix apps/web ci",
+  "buildCommand": "npm --prefix apps/web run build",
+  "outputDirectory": "apps/web/dist",
+  "rewrites": [
+    { "source": "/chat", "destination": "/index.html" },
+    { "source": "/space", "destination": "/index.html" },
+    { "source": "/legal/(.*)", "destination": "/index.html" }
+  ]
+}

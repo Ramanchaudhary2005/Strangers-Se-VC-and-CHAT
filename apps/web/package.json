@@ -1,0 +1,33 @@
+{
+  "name": "strangerly-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:client": "vite --host 0.0.0.0",
+    "dev:server": "npm --prefix ../server run dev",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@strangerly/shared": "file:../../packages/shared",
+    "@vitejs/plugin-react": "latest",
+    "@vladmandic/human": "^3.3.6",
+    "concurrently": "latest",
+    "ioredis": "latest",
+    "lucide-react": "latest",
+    "qrcode.react": "^4.2.0",
+    "react": "latest",
+    "react-dom": "latest",
+    "socket.io-client": "latest",
+    "zustand": "latest"
+  },
+  "devDependencies": {
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "typescript": "latest",
+    "vite": "latest"
+  }
+}
