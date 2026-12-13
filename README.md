@@ -14,12 +14,11 @@ Accountless video, voice, and text matching with on-device age and gender estima
 
 Requirements: Node.js 20 or newer, npm, and Docker Compose.
 
-1. Install dependencies from the repository root:
+1. Install the web and server dependencies:
 
    ```sh
-   npm install
-   npm --prefix apps/server install
-   npm --prefix apps/web install
+   npm --prefix apps/server ci
+   npm --prefix apps/web ci
    ```
 
 2. Start local PostgreSQL and Redis:
@@ -50,10 +49,10 @@ The Vite config explicitly exposes the `NEXT_PUBLIC_` prefix for these requested
 
 ## Deploy the server to Render
 
-Create a Node web service from this repository with Root Directory `apps/server`.
+Create a Node web service from this repository with the repository root as its Root Directory. This keeps `packages/shared` available to the server's local package dependency.
 
-- Build command: `npm ci && npm run build`
-- Start command: `npm run start:prod`
+- Build command: `npm --prefix apps/server ci && npm --prefix apps/server run build`
+- Start command: `npm --prefix apps/server run start:prod`
 - Health check path: `/api/health`
 
 Set the service environment variables from `apps/server/.env.example`. Use the Neon pooled connection string for `DATABASE_URL`, an Upstash TLS URL beginning with `rediss://` for `REDIS_URL`, and a long random `JWT_SECRET`. Set `PORT` to Render's assigned port value or leave it unset; the server defaults to port `4000` and binds to `0.0.0.0`.
@@ -66,7 +65,7 @@ Render and Vercel use different domains, so browser identity is sent as a signed
 
 ## Database migrations
 
-Prisma migrations are stored in `apps/server/prisma/migrations`. `npm run start:prod` runs `prisma migrate deploy` before starting the API. Use a Neon connection string with migration permissions. The checked-in initial migration creates only moderation, device-ban, and friendship tables; it contains no payment or pass schema.
+Prisma migrations are stored in `apps/server/prisma/migrations`. `npm run start:prod` runs `prisma migrate deploy` before starting the API. Use a Neon connection string with migration permissions. The checked-in initial migration creates the moderation, device-ban, and friendship tables.
 
 ## Checks
 

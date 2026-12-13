@@ -1,7 +1,6 @@
 import 'dotenv/config'
 import crypto from 'node:crypto'
 import http from 'node:http'
-import path from 'node:path'
 import express from 'express'
 import { Redis } from 'ioredis'
 import { Server, type Socket } from 'socket.io'
@@ -62,6 +61,8 @@ const io = new Server(httpServer, {
 })
 const adapterPub = new Redis(redisUrl, redisOptions)
 const adapterSub = adapterPub.duplicate()
+adapterPub.on('error', (error: Error) => console.warn('Redis pub connection issue:', error.message))
+adapterSub.on('error', (error: Error) => console.warn('Redis sub connection issue:', error.message))
 const presenceKey = 'strangerly:presence'
 const localOnline = new Set<string>()
 const disconnectTimers = new Map<string, NodeJS.Timeout>()
@@ -431,10 +432,6 @@ async function broadcastOnline() {
   } catch { /* Presence will refresh on the next heartbeat. */ }
   return count
 }
-
-const webBuild = path.resolve(process.cwd(), '../web/dist')
-app.use(express.static(webBuild))
-app.get(/.*/, (_req, res, next) => res.sendFile(path.join(webBuild, 'index.html'), (error) => { if (error) next() }))
 
 await Promise.all([redis.ping(), adapterPub.ping(), adapterSub.ping(), safety.ready()])
 for (const pair of await safety.allBlockedPairs()) {

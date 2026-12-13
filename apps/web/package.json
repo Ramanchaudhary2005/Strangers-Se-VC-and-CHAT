@@ -16,7 +16,6 @@
     "@vitejs/plugin-react": "latest",
     "@vladmandic/human": "^3.3.6",
     "concurrently": "latest",
-    "ioredis": "latest",
     "lucide-react": "latest",
     "qrcode.react": "^4.2.0",
     "react": "latest",

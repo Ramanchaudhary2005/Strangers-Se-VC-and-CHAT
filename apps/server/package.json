@@ -24,8 +24,7 @@
     "express": "latest",
     "ioredis": "latest",
     "prisma": "^7.10.1",
-    "socket.io": "latest",
-    "strangerly-space": "file:../.."
+    "socket.io": "latest"
   },
   "devDependencies": {
     "@types/express": "latest",
